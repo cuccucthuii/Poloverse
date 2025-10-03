@@ -1,0 +1,293 @@
+-- =========================
+-- Bảng Khách hàng
+-- =========================
+CREATE TABLE KhachHang (
+                           MaKH SERIAL PRIMARY KEY,
+                           HoTen VARCHAR(100) NOT NULL,
+                           Email VARCHAR(100) UNIQUE NOT NULL,
+                           SoDienThoai VARCHAR(20) UNIQUE,
+                           DiaChi TEXT,
+                           NgayDangKy TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                           TrangThai VARCHAR(20) DEFAULT 'active' -- active / banned
+);
+
+-- =========================
+-- Bảng Nhân viên
+-- =========================
+CREATE TABLE NhanVien (
+                          MaNV SERIAL PRIMARY KEY,
+                          HoTen VARCHAR(100) NOT NULL,
+                          Email VARCHAR(100) UNIQUE NOT NULL,
+                          SoDienThoai VARCHAR(20),
+                          ChucVu VARCHAR(50), -- admin, bán hàng, kho
+                          TrangThai VARCHAR(20) DEFAULT 'active'
+);
+
+CREATE TABLE TaiKhoan (
+                              id BIGSERIAL PRIMARY KEY,
+                              username VARCHAR(50) UNIQUE NOT NULL,
+                              password VARCHAR(255) NOT NULL,
+                              role VARCHAR(20) NOT NULL, -- ADMIN, STAFF, CUSTOMER
+                              createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                              updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE NhanVien
+    ADD COLUMN userId BIGINT,
+    ADD CONSTRAINT fk_nhanvien_user FOREIGN KEY (userId) REFERENCES TaiKhoan(id);
+
+ALTER TABLE KhachHang
+    ADD COLUMN userId BIGINT,
+    ADD CONSTRAINT fk_khachhang_user FOREIGN KEY (userId) REFERENCES TaiKhoan(id);
+
+
+-- =========================
+-- Bảng Sản phẩm
+-- =========================
+CREATE TABLE SanPham (
+                         MaSP SERIAL PRIMARY KEY,
+                         TenSP VARCHAR(200) NOT NULL,
+                         MoTa TEXT,
+                         GiaGoc NUMERIC(12,2) NOT NULL,
+                         TrangThai VARCHAR(20) DEFAULT 'con_ban', -- con_ban / ngung_ban
+                         NgayTao TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =========================
+-- Bảng Màu sắc
+-- =========================
+CREATE TABLE MauSac (
+                        MaMau SERIAL PRIMARY KEY,
+                        TenMau VARCHAR(50) NOT NULL
+);
+
+-- =========================
+-- Bảng Kích cỡ
+-- =========================
+CREATE TABLE KichCo (
+                        MaSize SERIAL PRIMARY KEY,
+                        TenSize VARCHAR(10) NOT NULL
+);
+
+-- =========================
+-- Bảng Chi tiết sản phẩm (Biến thể)
+-- =========================
+CREATE TABLE ChiTietSanPham (
+                                MaCTSP SERIAL PRIMARY KEY,
+                                MaSP INT REFERENCES SanPham(MaSP) ON DELETE CASCADE,
+                                MaMau INT REFERENCES MauSac(MaMau),
+                                MaSize INT REFERENCES KichCo(MaSize),
+                                SoLuongTon INT DEFAULT 0,
+                                GiaBan NUMERIC(12,2) NOT NULL
+);
+
+-- =========================
+-- Bảng Giỏ hàng
+-- =========================
+CREATE TABLE GioHang (
+                         MaGH SERIAL PRIMARY KEY,
+                         MaKH INT REFERENCES KhachHang(MaKH) ON DELETE CASCADE,
+                         NgayTao TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =========================
+-- Bảng Chi tiết giỏ hàng
+-- =========================
+CREATE TABLE ChiTietGioHang (
+                                MaGH INT REFERENCES GioHang(MaGH) ON DELETE CASCADE,
+                                MaCTSP INT REFERENCES ChiTietSanPham(MaCTSP),
+                                SoLuong INT NOT NULL,
+                                PRIMARY KEY (MaGH, MaCTSP)
+);
+
+-- =========================
+-- Bảng Đơn hàng
+-- =========================
+CREATE TABLE DonHang (
+                         MaDH SERIAL PRIMARY KEY,
+                         MaKH INT REFERENCES KhachHang(MaKH),
+                         NgayDat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                         TongTien NUMERIC(12,2),
+                         TrangThai VARCHAR(30) DEFAULT 'cho_xac_nhan', -- cho_xac_nhan, dang_giao, hoan_tat, huy
+                         DiaChiGiaoHang TEXT,
+                         GhiChu TEXT
+);
+
+-- =========================
+-- Bảng Chi tiết đơn hàng
+-- =========================
+CREATE TABLE ChiTietDonHang (
+                                MaDH INT REFERENCES DonHang(MaDH) ON DELETE CASCADE,
+                                MaCTSP INT REFERENCES ChiTietSanPham(MaCTSP),
+                                SoLuong INT NOT NULL,
+                                DonGia NUMERIC(12,2) NOT NULL,
+                                ThanhTien NUMERIC(12,2) NOT NULL,
+                                PRIMARY KEY (MaDH, MaCTSP)
+);
+
+-- =========================
+-- Bảng Hóa đơn
+-- =========================
+CREATE TABLE HoaDon (
+                        MaHD SERIAL PRIMARY KEY,
+                        MaDH INT REFERENCES DonHang(MaDH) UNIQUE, -- Mỗi đơn hàng chỉ có 1 hóa đơn
+                        NgayLap TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        TongTien NUMERIC(12,2),
+                        TrangThai VARCHAR(20) DEFAULT 'da_xuat' -- da_xuat / huy / hoan_tien
+);
+
+-- =========================
+-- Bảng Thanh toán
+-- =========================
+CREATE TABLE ThanhToan (
+                           MaTT SERIAL PRIMARY KEY,
+                           MaDH INT REFERENCES DonHang(MaDH) ON DELETE CASCADE,
+                           PhuongThuc VARCHAR(50) NOT NULL, -- COD, Bank, Momo, ZaloPay...
+                           SoTienThanhToan NUMERIC(12,2) NOT NULL,
+                           TrangThai VARCHAR(20) DEFAULT 'cho_xu_ly', -- thanh_cong / that_bai / cho_xu_ly
+                           NgayThanhToan TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =========================
+-- Bảng Voucher
+-- =========================
+CREATE TABLE Voucher (
+                         MaVoucher SERIAL PRIMARY KEY,
+                         TenVoucher VARCHAR(100) NOT NULL,
+                         GiaTriGiam NUMERIC(5,2), -- %, hoặc số tiền
+                         NgayBatDau DATE,
+                         NgayKetThuc DATE,
+                         TrangThai VARCHAR(20) DEFAULT 'hoat_dong'
+);
+
+-- Bảng liên kết Voucher với Đơn hàng (nếu cần)
+CREATE TABLE DonHang_Voucher (
+                                 MaDH INT REFERENCES DonHang(MaDH) ON DELETE CASCADE,
+                                 MaVoucher INT REFERENCES Voucher(MaVoucher),
+                                 PRIMARY KEY (MaDH, MaVoucher)
+);
+
+-- =========================
+-- Khách hàng
+-- =========================
+INSERT INTO KhachHang (HoTen, Email, SoDienThoai, DiaChi)
+VALUES
+    ('Nguyen Van A', 'vana@example.com', '0901234567', 'Hà Nội'),
+    ('Tran Thi B', 'thib@example.com', '0912345678', 'TP. HCM');
+
+-- =========================
+-- Nhân viên
+-- =========================
+INSERT INTO NhanVien (HoTen, Email, SoDienThoai, ChucVu)
+VALUES
+    ('Le Van Admin', 'admin@example.com', '0987654321', 'admin'),
+    ('Nguyen Van Kho', 'kho@example.com', '0978888888', 'kho');
+
+-- =========================
+-- Sản phẩm
+-- =========================
+INSERT INTO SanPham (TenSP, MoTa, GiaGoc)
+VALUES
+    ('Áo Polo Basic', 'Áo polo vải cotton thoáng mát', 250000),
+    ('Áo Polo Slim Fit', 'Áo polo ôm dáng trẻ trung', 300000);
+
+-- =========================
+-- Màu sắc
+-- =========================
+INSERT INTO MauSac (TenMau)
+VALUES ('Đen'), ('Trắng'), ('Xanh Navy');
+
+-- =========================
+-- Kích cỡ
+-- =========================
+INSERT INTO KichCo (TenSize)
+VALUES ('S'), ('M'), ('L'), ('XL');
+
+-- =========================
+-- Chi tiết sản phẩm (biến thể)
+-- =========================
+INSERT INTO ChiTietSanPham (MaSP, MaMau, MaSize, SoLuongTon, GiaBan)
+VALUES
+    (1, 1, 2, 50, 260000), -- Polo Basic, Đen, Size M
+    (1, 2, 3, 30, 260000), -- Polo Basic, Trắng, Size L
+    (2, 3, 2, 20, 320000); -- Polo Slim Fit, Navy, Size M
+
+-- =========================
+-- Giỏ hàng
+-- =========================
+INSERT INTO GioHang (MaKH)
+VALUES (1), (2);
+
+-- =========================
+-- Chi tiết giỏ hàng
+-- =========================
+INSERT INTO ChiTietGioHang (MaGH, MaCTSP, SoLuong)
+VALUES
+    (1, 1, 2), -- Khách A chọn 2 Polo Basic Đen M
+    (1, 2, 1), -- Khách A chọn 1 Polo Basic Trắng L
+    (2, 3, 1); -- Khách B chọn 1 Polo Slim Fit Navy M
+
+-- =========================
+-- Đơn hàng
+-- =========================
+INSERT INTO DonHang (MaKH, TongTien, TrangThai, DiaChiGiaoHang)
+VALUES
+    (1, 780000, 'cho_xac_nhan', 'Hà Nội'),
+    (2, 320000, 'cho_xac_nhan', 'TP. HCM');
+
+-- =========================
+-- Chi tiết đơn hàng
+-- =========================
+INSERT INTO ChiTietDonHang (MaDH, MaCTSP, SoLuong, DonGia, ThanhTien)
+VALUES
+    (1, 1, 2, 260000, 520000),
+    (1, 2, 1, 260000, 260000),
+    (2, 3, 1, 320000, 320000);
+
+-- =========================
+-- Hóa đơn (sinh ra sau khi xác nhận)
+-- =========================
+INSERT INTO HoaDon (MaDH, TongTien, TrangThai)
+VALUES
+    (1, 780000, 'da_xuat'),
+    (2, 320000, 'da_xuat');
+
+-- =========================
+-- Thanh toán
+-- =========================
+INSERT INTO ThanhToan (MaDH, PhuongThuc, SoTienThanhToan, TrangThai)
+VALUES
+    (1, 'Momo', 780000, 'thanh_cong'),
+    (2, 'COD', 320000, 'cho_xu_ly');
+
+-- =========================
+-- Voucher
+-- =========================
+INSERT INTO Voucher (TenVoucher, GiaTriGiam, NgayBatDau, NgayKetThuc)
+VALUES
+    ('GIAM10', 10, '2025-09-01', '2025-09-30'),
+    ('FREESHIP', 10, '2025-09-15', '2025-10-15');
+
+-- Áp dụng voucher cho đơn hàng
+INSERT INTO DonHang_Voucher (MaDH, MaVoucher)
+VALUES
+    (1, 1), -- Đơn 1 dùng GIAM10
+    (2, 2); -- Đơn 2 dùng FREESHIP
+
+-- Admin account
+INSERT INTO TaiKhoan (username, password, role)
+VALUES ('admin01', 'admin123', 'ADMIN');
+
+-- Nhân viên account
+INSERT INTO TaiKhoan (username, password, role)
+VALUES ('staff01', 'staff123', 'STAFF');
+
+-- Khách hàng account
+INSERT INTO TaiKhoan (username, password, role)
+VALUES ('customer01', 'cust123', 'CUSTOMER');
+
+select * from TaiKhoan;
+
+select * from KhachHang
+
+
